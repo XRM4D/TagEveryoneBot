@@ -42,6 +42,8 @@ async def process_new_chat(chat_member: ChatMemberUpdated):
 
     await BOT.send_message(chat_id=chat.id, text="PLACEHOLDER")
 
+    logger.info("Added to chat {}".format(chat.id))
+
 
 @on_member_update_router.chat_member()
 async def process_new_member(chat_member: ChatMemberUpdated):
@@ -51,7 +53,7 @@ async def process_new_member(chat_member: ChatMemberUpdated):
     if not chat:
         return
 
-    await chat.add_member(chat_member.new_chat_member.id)
+    await chat.add_member(chat_member.new_chat_member.user.id)
 
     member = await User.get_by_telegram_id(chat_member.new_chat_member.user.id)
 
@@ -61,6 +63,8 @@ async def process_new_member(chat_member: ChatMemberUpdated):
         chat_member.new_chat_member.user.username,
         chat_member.chat.id
     )
+
+
 
 
 async def add_chat_to_user(member: User, telegram_id: int, username: str, chat_id: int) -> None:
@@ -78,4 +82,4 @@ async def add_chat_to_user(member: User, telegram_id: int, username: str, chat_i
 
     else:
         logger.info(f"User with id {telegram_id} already exists")
-        member.add_chat(chat_id)
+        await member.add_chat(chat_id)

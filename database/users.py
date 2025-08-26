@@ -1,21 +1,23 @@
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, BIGINT, VARCHAR, JSON
+from sqlalchemy import Column, Integer, BIGINT, VARCHAR, JSON, select
+from sqlalchemy.ext.mutable import MutableDict
+from sqlalchemy.orm.attributes import flag_modified
 
-from database import Base, Session
-
+from database import Base, AsyncSession
 
 class User(Base):
     __tablename__ = 'users'
     id = Column(Integer, primary_key=True, autoincrement=True)
     telegram_id = Column(BIGINT, nullable=False, primary_key=True)
     username = Column(VARCHAR(255), nullable=True)
-    assigned_chats = Column(JSON, nullable=False, default={"chats": []})
+    assigned_chats = Column(MutableDict.as_mutable(JSON), nullable=False, default={"chats": []})
 
-
-    def add_chat(self, chat_id: int) -> None:
-        with Session() as session:
-            user = session.query(User).filter(User.telegram_id == self.telegram_id).one_or_none()
+    async def add_chat(self, chat_id: int) -> None:
+        async with AsyncSession() as session:
+            stmt = select(User).where(User.telegram_id == self.telegram_id)
+            res = await session.execute(stmt)
+            user = res.scalars().one_or_none()
             if user is None:
                 raise ValueError(f"No user found with telegram_id {self.telegram_id}")
 
@@ -24,22 +26,30 @@ class User(Base):
 
             if chat_id not in user.assigned_chats["chats"]:
                 user.assigned_chats["chats"].append(chat_id)
-                session.commit()
 
+                flag_modified(user, "assigned_chats")
+
+                await session.commit()
 
     @staticmethod
     async def add(user: User) -> None:
-        with Session() as session:
+        async with AsyncSession() as session:
             session.add(user)
-            session.commit()
+            await session.commit()
 
     @staticmethod
     async def get_by_telegram_id(telegram_id: int) -> User | None:
-        with Session() as session:
-            return session.query(User).filter(User.telegram_id == telegram_id).one_or_none()
+        async with AsyncSession() as session:
+            stmt = select(User).where(User.telegram_id == telegram_id)
+            res = await session.execute(stmt)
+            return res.scalars().one_or_none()
 
     @staticmethod
     async def delete_by_telegram_id(telegram_id: int) -> None:
-        with Session() as session:
-            session.query(User).filter(User.telegram_id == telegram_id).delete()
-
+        async with AsyncSession() as session:
+            stmt = select(User).where(User.telegram_id == telegram_id)
+            res = await session.execute(stmt)
+            user = res.scalars().one_or_none()
+            if user:
+                await session.delete(user)
+                await session.commit()
